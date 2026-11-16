@@ -104,6 +104,8 @@ Specs (`specs/`) define desired state. Skills (`skills/`) define procedures. `sk
 
 **Audit:** `--enable-audit` (default: true), `--audit-reads` (default: false; reads are opt-in per kind with `audit.RecordReads("<kind>")` in a plugin's `init()`), `--audit-sink` (`stdout`|`file:<path>`, default: `stdout`), `--audit-trusted-proxies` (CIDRs whose `X-Forwarded-For` is trusted for the client IP; default none). Environments may choose where events go by implementing `OverrideAudit` (optional); the default writes JSON lines to stdout while logs go to stderr (see `specs/security/audit-logging.spec.md`).
 
+**Event retention:** `--event-retention-interval` (default: 1h; `<= 0` turns the job off), `--event-retention-period` (default: 168h, how long reconciled events are kept), `--event-retention-max-age` (default: 0 = off; deletes any older event, reconciled or not), `--event-retention-batch-size` (default: 5000), `--event-retention-batch-pause` (default: 100ms), `--event-retention-initial-delay` (default: 5m)
+
 **Performance:** `--http-read-timeout` (default: 5s), `--http-write-timeout` (default: 30s)
 
 **Logging:** `--log-level` (`debug`|`info`|`warn`|`error`, default: `info`), `--log-format` (`text`|`json`, default: `text`). Logs go to stderr through `log/slog`; a program can install its own handler with `slog.SetDefault` (see `specs/standards/logging.spec.md`). The old glog flags `-v`, `--logtostderr`, `--alsologtostderr` are deprecated but still accepted.

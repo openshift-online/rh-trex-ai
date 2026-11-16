@@ -16,28 +16,30 @@ var projectRootDir string
 func SetProjectRootDir(dir string) { projectRootDir = dir }
 
 type ApplicationConfig struct {
-	Server      *ServerConfig      `json:"server"`
-	GRPC        *GRPCConfig        `json:"grpc"`
-	Auth        *AuthConfig        `json:"auth"`
-	TLS         *TLSConfig         `json:"tls"`
-	Metrics     *MetricsConfig     `json:"metrics"`
-	HealthCheck *HealthCheckConfig `json:"health_check"`
-	Database    *DatabaseConfig    `json:"database"`
-	Logging     *LoggingConfig     `json:"logging"`
-	Audit       *AuditConfig       `json:"audit"`
+	Server         *ServerConfig         `json:"server"`
+	GRPC           *GRPCConfig           `json:"grpc"`
+	Auth           *AuthConfig           `json:"auth"`
+	TLS            *TLSConfig            `json:"tls"`
+	Metrics        *MetricsConfig        `json:"metrics"`
+	HealthCheck    *HealthCheckConfig    `json:"health_check"`
+	Database       *DatabaseConfig       `json:"database"`
+	Logging        *LoggingConfig        `json:"logging"`
+	Audit          *AuditConfig          `json:"audit"`
+	EventRetention *EventRetentionConfig `json:"event_retention"`
 }
 
 func NewApplicationConfig() *ApplicationConfig {
 	return &ApplicationConfig{
-		Server:      NewServerConfig(),
-		GRPC:        NewGRPCConfig(),
-		Auth:        NewAuthConfig(),
-		TLS:         NewTLSConfig(),
-		Metrics:     NewMetricsConfig(),
-		HealthCheck: NewHealthCheckConfig(),
-		Database:    NewDatabaseConfig(),
-		Logging:     NewLoggingConfig(),
-		Audit:       NewAuditConfig(),
+		Server:         NewServerConfig(),
+		GRPC:           NewGRPCConfig(),
+		Auth:           NewAuthConfig(),
+		TLS:            NewTLSConfig(),
+		Metrics:        NewMetricsConfig(),
+		HealthCheck:    NewHealthCheckConfig(),
+		Database:       NewDatabaseConfig(),
+		Logging:        NewLoggingConfig(),
+		Audit:          NewAuditConfig(),
+		EventRetention: NewEventRetentionConfig(),
 	}
 }
 
@@ -60,6 +62,11 @@ func (c *ApplicationConfig) AddFlags(flagset *pflag.FlagSet) {
 		c.Audit = NewAuditConfig()
 	}
 	c.Audit.AddFlags(flagset)
+	if c.EventRetention == nil {
+		// Same as Audit: older literals do not set this section.
+		c.EventRetention = NewEventRetentionConfig()
+	}
+	c.EventRetention.AddFlags(flagset)
 }
 
 func (c *ApplicationConfig) ReadFiles() []string {
@@ -97,6 +104,9 @@ func (c *ApplicationConfig) Validate() []string {
 	if c.Audit == nil {
 		c.Audit = NewAuditConfig()
 	}
+	if c.EventRetention == nil {
+		c.EventRetention = NewEventRetentionConfig()
+	}
 	validators := []struct {
 		f    func() error
 		name string
@@ -106,6 +116,7 @@ func (c *ApplicationConfig) Validate() []string {
 		{c.TLS.Validate, "TLS"},
 		{c.Database.Validate, "Database"},
 		{c.Audit.Validate, "Audit"},
+		{c.EventRetention.Validate, "EventRetention"},
 	}
 	var messages []string
 	for _, v := range validators {
