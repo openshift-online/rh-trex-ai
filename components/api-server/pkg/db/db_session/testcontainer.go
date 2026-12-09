@@ -130,7 +130,7 @@ func (f *Testcontainer) Init(config *config.DatabaseConfig) {
 	}
 
 	// Configure connection pool
-	f.sqlDB.SetMaxOpenConns(config.MaxOpenConnections)
+	db.ConfigurePool(f.sqlDB, config)
 
 	// Connect GORM to use the same connection
 	conf := &gorm.Config{

@@ -21,6 +21,7 @@ This file is the machine-readable registry of all specifications governing the r
 | API-002 | gRPC Conventions | api | Active | FW-003 | `api/grpc-conventions.spec.md` |
 | DA-001 | DAO Pattern | data | Active | FW-004 | `data/dao-pattern.spec.md` |
 | DA-002 | Migration Pattern | data | Active | DA-001 | `data/migration-pattern.spec.md` |
+| DA-003 | Database Connection Pool | data | Active | DA-001 | `data/connection-pool.spec.md` |
 | SEC-001 | Authentication | security | Active | API-001, API-002 | `security/authentication.spec.md` |
 | SEC-002 | Authorization | security | Active | SEC-001, API-001, API-002 | `security/authorization.spec.md` |
 | SEC-003 | Secrets Management | security | Active | — | `security/secrets-management.spec.md` |
@@ -45,7 +46,7 @@ Topological layers for reconciliation:
 - **Layer 1 (foundational):** FW-001
 - **Layer 2 (framework):** FW-002, FW-003, FW-004
 - **Layer 3 (data + api):** DA-001, API-001, API-002
-- **Layer 4 (data + security):** DA-002, SEC-001, STD-002
+- **Layer 4 (data + security):** DA-002, DA-003, SEC-001, STD-002
 - **Layer 5 (auth + standards):** SEC-002, STD-003
 - **Layer 6 (codegen foundations + audit):** CG-001, CG-005, SEC-004
 - **Layer 7 (codegen consumers):** CG-002, CG-003, CG-004, CG-006

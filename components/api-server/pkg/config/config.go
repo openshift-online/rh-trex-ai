@@ -104,6 +104,7 @@ func (c *ApplicationConfig) Validate() []string {
 		{c.GRPC.Validate, "GRPC"},
 		{c.Auth.Validate, "Auth"},
 		{c.TLS.Validate, "TLS"},
+		{c.Database.Validate, "Database"},
 		{c.Audit.Validate, "Audit"},
 	}
 	var messages []string
