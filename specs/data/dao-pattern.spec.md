@@ -83,6 +83,32 @@ The `GenericDao` SHALL provide composable query building for list/search operati
   7. `Fetch(offset, limit, &results)` retrieves the page
 - THEN each method SHALL chain onto the GORM session without side effects on previous calls
 
+### Requirement: List Ordering Is Checked Against Known Fields
+
+The generic list service SHALL accept an `orderBy` term only when it names a sortable field of the listed resource, and the generic DAO SHALL never insert an order term into SQL as raw text.
+
+#### Scenario: Valid orderBy terms
+- GIVEN a list of a model whose table is `dinosaurs`
+- WHEN `orderBy` holds `species`, `species DESC`, or `dinosaurs.id asc`
+- THEN each term SHALL be accepted and normalized to `<field> asc|desc`
+- AND any whitespace SHALL separate the field from the direction
+
+#### Scenario: Unknown or malformed orderBy terms
+- GIVEN a list request
+- WHEN an `orderBy` term is not `<field> [asc|desc]`, its field is not a column of the model's GORM schema or a name registered with `services.RegisterOrderByFields`, it is qualified by a table other than the model's own, or it is in `SearchDisallowedFields`
+- THEN the request SHALL fail with 400 Bad Request before any SQL runs
+- AND the error reason SHALL NOT repeat the caller's input unless it is a plain identifier
+
+#### Scenario: Extra sortable names
+- GIVEN a plugin whose custom `GenericDao.OrderBy` maps a name that is not a column (for example `created_by`) to a join
+- WHEN it calls `services.RegisterOrderByFields("<Kind>", "created_by")` at start-up
+- THEN `orderBy=created_by` SHALL be accepted for that resource only
+
+#### Scenario: DAO quotes order columns
+- GIVEN `GenericDao.OrderBy("dinosaurs.species desc")`
+- THEN the generated SQL SHALL be `ORDER BY "dinosaurs"."species" DESC`
+- AND a term in any other form SHALL NOT be added to the query; it SHALL record an error so the next `Count` or `Fetch` fails
+
 ### Requirement: Table Relation Extraction
 
 The `GenericDao` SHALL support extracting GORM model relationships for dynamic join construction.
@@ -117,7 +143,8 @@ DAO methods SHALL return raw GORM/database errors, including `Count`. Error tran
 - GIVEN a generic list request whose `Count` query fails (e.g. an unknown search column)
 - WHEN the DAO executes the COUNT
 - THEN `Count` SHALL return the database error rather than discarding it
-- AND the service layer SHALL surface it rather than swallowing it
+- AND the service layer SHALL surface it in the returned `ServiceError` and the server log rather than swallowing it
+- AND the database error text SHALL NOT be sent to the client (see the error-handling standard, "Server errors carry only their code's default reason")
 - AND a later statement SHALL NOT mask the root cause with "current transaction is aborted" (SQLSTATE 25P02)
 
 ## Design Decisions
@@ -129,4 +156,5 @@ DAO methods SHALL return raw GORM/database errors, including `Count`. Error tran
 | Generic DAO for search queries | Avoids duplicating pagination/filtering logic across entity DAOs |
 | `Count` preserves WHERE and JOIN clauses | Accurate total count for paginated responses |
 | `Count` returns its query error | A failing COUNT aborts the request transaction; surfacing the error exposes the real root cause instead of a downstream SQLSTATE 25P02 |
+| `orderBy` allow-list from the GORM schema | A deny list fails open: every name not listed reached `ORDER BY` as raw SQL. The schema already knows the real columns |
 | Separate `mock_dao.go` per plugin | Co-located with real DAO; easy to discover and maintain |

@@ -86,6 +86,13 @@ Error reasons returned to clients SHALL NOT expose internal implementation detai
 - THEN the reason SHALL be "An entity with the specified unique values already exists"
 - AND NOT the raw PostgreSQL error message
 
+#### Scenario: Server errors carry only their code's default reason
+- GIVEN a `ServiceError` with an HTTP status of 500 or above, whose reason holds internal detail (for example `GeneralError("Unable to list resources: %s", dbErr)`)
+- WHEN it is written as a REST response (`AsOpenapiError`) or converted to a gRPC status (`ServiceErrorToGRPC`)
+- THEN the reason sent to the client SHALL be the default reason of its error code (`PublicReason`), for example "Unspecified error"
+- AND the full reason SHALL be logged on the server
+- AND a 4xx error SHALL keep its specific reason
+
 ## Design Decisions
 
 | Decision | Rationale |
@@ -95,3 +102,4 @@ Error reasons returned to clients SHALL NOT expose internal implementation detai
 | Separate from Go `error` interface | Rich error type with HTTP code; implements `Error()` for compatibility |
 | Constructor functions over struct literals | Enforces correct code-to-status mapping; prevents misconfiguration |
 | `AsOpenapiError` conversion | Clean integration with OpenAPI-generated response models |
+| 5xx reasons replaced at the response boundary | One place covers every handler and every `GeneralError("...: %s", err)` call; `Error()` keeps the full reason for logs |

@@ -32,3 +32,21 @@ func TestUnprocessableEntity(t *testing.T) {
 	Expect(err.HttpCode).To(Equal(http.StatusUnprocessableEntity))
 	Expect(err.Reason).To(Equal("missing repository_id"))
 }
+
+func TestPublicReasonHidesServerErrorDetail(t *testing.T) {
+	RegisterTestingT(t)
+	err := GeneralError("Unable to list resources: %s", `ERROR: invalid input syntax for type integer: "secret" (SQLSTATE 22P02)`)
+	Expect(err.Error()).To(ContainSubstring("secret"), "the full reason stays available for server logs")
+	Expect(err.PublicReason()).To(Equal("Unspecified error"))
+	Expect(*err.AsOpenapiError("op").Reason).To(Equal("Unspecified error"))
+
+	lock := New(ErrorDatabaseAdvisoryLock, "lock failed: %s", "detail")
+	Expect(lock.PublicReason()).To(Equal("Database advisory lock error"))
+}
+
+func TestPublicReasonKeepsClientErrorReason(t *testing.T) {
+	RegisterTestingT(t)
+	err := BadRequest("species is not a sortable field")
+	Expect(err.PublicReason()).To(Equal("species is not a sortable field"))
+	Expect(*err.AsOpenapiError("op").Reason).To(Equal("species is not a sortable field"))
+}

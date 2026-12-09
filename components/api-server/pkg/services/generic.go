@@ -49,6 +49,7 @@ type listContext struct {
 	resourceList     interface{}
 	disallowedFields *map[string]string
 	resourceType     string
+	modelType        reflect.Type
 	joins            map[string]dao.TableRelation
 	groupBy          []string
 	set              map[string]bool
@@ -73,6 +74,7 @@ func (s *sqlGenericService) newListContext(ctx context.Context, username string,
 		resourceList:     resourceList,
 		disallowedFields: &disallowedFields,
 		resourceType:     resourceTypeStr,
+		modelType:        resourceModel,
 	}, reflect.New(resourceModel).Interface(), nil
 }
 
@@ -134,7 +136,13 @@ func (s *sqlGenericService) buildPreload(listCtx *listContext, d *dao.GenericDao
 
 func (s *sqlGenericService) buildOrderBy(listCtx *listContext, d *dao.GenericDao) (bool, *errors.ServiceError) {
 	if len(listCtx.args.OrderBy) != 0 {
-		orderByArgs, serviceErr := db.ArgsToOrderBy(listCtx.args.OrderBy, *listCtx.disallowedFields)
+		columns, err := sortableColumns(listCtx.modelType, listCtx.resourceType)
+		if err != nil {
+			slog.ErrorContext(listCtx.ctx, "Could not determine sortable fields", "resource_type", listCtx.resourceType, "error", err)
+			return false, errors.GeneralError("Could not determine sortable fields")
+		}
+		allowed := db.OrderByFields{Table: (*d).GetTableName(), Columns: columns}
+		orderByArgs, serviceErr := db.ArgsToOrderBy(listCtx.args.OrderBy, allowed, *listCtx.disallowedFields)
 		if serviceErr != nil {
 			return false, serviceErr
 		}

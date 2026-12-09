@@ -3,6 +3,7 @@ package db
 import (
 	"fmt"
 	"reflect"
+	"regexp"
 	"strings"
 
 	"github.com/jinzhu/inflection"
@@ -32,13 +33,22 @@ func hasProperty(n tsl.Node) bool {
 	return true
 }
 
+// propertyFieldPattern is the only accepted form of a JSON properties field.
+var propertyFieldPattern = regexp.MustCompile(`^properties ->> '[A-Za-z0-9_.-]+'$`)
+
 // getField gets the sql field associated with a name.
 func getField(name string, disallowedFields map[string]string) (field string, err *errors.ServiceError) {
 	// We want to accept names with trailing and leading spaces
 	trimmedName := strings.Trim(name, " ")
 
-	// Check for properties ->> '<some field name>'
+	// Check for properties ->> '<some field name>'. Only the exact form built by
+	// propertiesNodeConverter is accepted, with a plain property name, so the
+	// quoted name can never close its quote and add SQL.
 	if strings.HasPrefix(trimmedName, "properties ->>") {
+		if !propertyFieldPattern.MatchString(trimmedName) {
+			err = errors.BadRequest("invalid properties field name")
+			return
+		}
 		field = trimmedName
 		return
 	}
@@ -188,48 +198,116 @@ func FieldNameWalk(
 	return
 }
 
-// cleanOrderBy takes the orderBy arg and cleans it.
-func cleanOrderBy(userArg string, disallowedFields map[string]string) (orderBy string, err *errors.ServiceError) {
-	var orderField string
+// orderFieldPattern is the only shape an orderBy field may take: a column name,
+// optionally qualified by a table name. Anything else (parentheses, quotes,
+// comments, operators, function calls) is rejected before it can reach SQL.
+var orderFieldPattern = regexp.MustCompile(`^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)?$`)
 
-	// We want to accept user params with trailing and leading spaces
-	trimedName := strings.Trim(userArg, " ")
-
-	// Each OrderBy can be a "<field-name>" or a "<field-name> asc|desc"
-	order := strings.Split(trimedName, " ")
-	direction := "none valid"
-
-	if len(order) == 1 {
-		orderField, err = getField(order[0], disallowedFields)
-		direction = "asc"
-	} else if len(order) == 2 {
-		orderField, err = getField(order[0], disallowedFields)
-		direction = order[1]
-	}
-	if err != nil || (direction != "asc" && direction != "desc") {
-		err = errors.BadRequest("bad order value '%s'", userArg)
-		return
-	}
-
-	orderBy = fmt.Sprintf("%s %s", orderField, direction)
-	return
+// OrderTerm is one parsed "<field> [asc|desc]" term of an orderBy argument.
+// Table is empty for a bare column.
+type OrderTerm struct {
+	Table  string
+	Column string
+	Desc   bool
 }
 
-// ArgsToOrderBy returns cleaned orderBy list.
+// Field returns the term's field as the caller wrote it: "column" or
+// "table.column".
+func (t OrderTerm) Field() string {
+	if t.Table == "" {
+		return t.Column
+	}
+	return t.Table + "." + t.Column
+}
+
+// String renders the term as "<field> asc|desc".
+func (t OrderTerm) String() string {
+	if t.Desc {
+		return t.Field() + " desc"
+	}
+	return t.Field() + " asc"
+}
+
+// ParseOrderTerm parses one "<field> [asc|desc]" term. It checks only the
+// syntax: the field must match orderFieldPattern and the direction must be asc
+// or desc (any letter case). Any whitespace separates the two parts. It never
+// echoes the input in its error, because the input is attacker-controlled.
+func ParseOrderTerm(userArg string) (OrderTerm, *errors.ServiceError) {
+	parts := strings.Fields(userArg)
+	if len(parts) != 1 && len(parts) != 2 {
+		return OrderTerm{}, errors.BadRequest("invalid orderBy term: use '<field> [asc|desc]'")
+	}
+
+	field := strings.ToLower(parts[0])
+	if !orderFieldPattern.MatchString(field) {
+		return OrderTerm{}, errors.BadRequest("invalid orderBy field: use a column name")
+	}
+
+	term := OrderTerm{Column: field}
+	if table, column, qualified := strings.Cut(field, "."); qualified {
+		term.Table, term.Column = table, column
+	}
+
+	if len(parts) == 2 {
+		switch strings.ToLower(parts[1]) {
+		case "asc":
+		case "desc":
+			term.Desc = true
+		default:
+			return OrderTerm{}, errors.BadRequest("invalid orderBy direction: use asc or desc")
+		}
+	}
+	return term, nil
+}
+
+// OrderByFields lists what a resource list may be sorted by.
+type OrderByFields struct {
+	// Table is the resource's own table. "Table.column" is accepted as a
+	// qualified form of "column"; no other table qualifier is accepted.
+	Table string
+	// Columns holds every sortable name: the model's real columns plus any
+	// extra names registered for the resource.
+	Columns map[string]bool
+}
+
+// cleanOrderBy parses one orderBy term and checks it against the allowed
+// fields. It fails closed: a name that is not in allowed.Columns is rejected,
+// even if it is not in disallowedFields.
+func cleanOrderBy(userArg string, allowed OrderByFields, disallowedFields map[string]string) (string, *errors.ServiceError) {
+	term, err := ParseOrderTerm(userArg)
+	if err != nil {
+		return "", err
+	}
+	if term.Table != "" && term.Table != allowed.Table {
+		return "", errors.BadRequest("%s is not a sortable field", term.Field())
+	}
+	if !allowed.Columns[term.Column] {
+		return "", errors.BadRequest("%s is not a sortable field", term.Field())
+	}
+	if _, denied := disallowedFields[term.Column]; denied {
+		return "", errors.BadRequest("%s is not a sortable field", term.Field())
+	}
+	return term.String(), nil
+}
+
+// ArgsToOrderBy returns the cleaned orderBy list. Each term must be
+// "<field> [asc|desc]", where the field is one of allowed.Columns, optionally
+// qualified by allowed.Table, and is not in disallowedFields. Every returned
+// term is in the form "<field> asc|desc".
 func ArgsToOrderBy(
 	orderByArgs []string,
+	allowed OrderByFields,
 	disallowedFields map[string]string) (orderBy []string, err *errors.ServiceError) {
 
 	var order string
 	if len(orderByArgs) != 0 {
 		orderBy = []string{}
 		for _, o := range orderByArgs {
-			order, err = cleanOrderBy(o, disallowedFields)
+			order, err = cleanOrderBy(o, allowed, disallowedFields)
 			if err != nil {
-				return
+				return nil, err
 			}
 
-			// If valid add the user entered order by, to the order by list
 			orderBy = append(orderBy, order)
 		}
 	}

@@ -2,10 +2,12 @@ package dao
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/jinzhu/inflection"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/openshift-online/rh-trex-ai/components/api-server/pkg/db"
 )
@@ -73,8 +75,21 @@ func (d *sqlGenericDao) Preload(preload string) {
 	d.g2 = d.g2.Preload(preload)
 }
 
+// OrderBy adds one "<field> [asc|desc]" term to the query, where the field
+// is "column" or "table.column". The column is quoted by GORM, never inserted
+// as raw SQL. A term in any other form is not added: it records an error on
+// the query instead, so the next Count or Fetch fails. Callers must check
+// user input first (db.ArgsToOrderBy); this is a second line of defense.
 func (d *sqlGenericDao) OrderBy(orderBy string) {
-	d.g2 = d.g2.Order(orderBy)
+	term, err := db.ParseOrderTerm(orderBy)
+	if err != nil {
+		_ = d.g2.AddError(fmt.Errorf("invalid order by term: %s", err.Reason))
+		return
+	}
+	d.g2 = d.g2.Order(clause.OrderByColumn{
+		Column: clause.Column{Table: term.Table, Name: term.Column},
+		Desc:   term.Desc,
+	})
 }
 
 func (d *sqlGenericDao) Joins(sql string) {
