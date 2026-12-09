@@ -178,7 +178,7 @@ func connectFactory(config *config.DatabaseConfig) (*sql.DB, *gorm.DB) {
 		g2  *gorm.DB
 	)
 	dbx, g2, _ = connect(config.Name, config)
-	dbx.SetMaxOpenConns(config.MaxOpenConnections)
+	db.ConfigurePool(dbx, config)
 
 	// Install cross-cutting GORM plugins on the serving connection. This runs
 	// per (re)connect, each time on a fresh *gorm.DB, so callbacks are never

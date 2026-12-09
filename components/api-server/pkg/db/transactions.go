@@ -17,8 +17,12 @@ func newTransaction(ctx context.Context, connection SessionFactory) (*transactio
 		return nil, nil
 	}
 
+	// BeginTx with the request context: a request that waits for a free
+	// connection at the open-connection cap stops waiting when its context is
+	// cancelled. database/sql also rolls the transaction back if the context
+	// is cancelled before it is resolved.
 	dbx := connection.DirectDB()
-	tx, err := dbx.Begin()
+	tx, err := dbx.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -26,12 +30,10 @@ func newTransaction(ctx context.Context, connection SessionFactory) (*transactio
 	// current transaction ID set by postgres.  these are *not* distinct across time
 	// and do get reset after postgres performs "vacuuming" to reclaim used IDs.
 	var txid int64
-	row := tx.QueryRow("select txid_current()")
-	if row != nil {
-		err := row.Scan(&txid)
-		if err != nil {
-			return nil, err
-		}
+	if err := tx.QueryRowContext(ctx, "select txid_current()").Scan(&txid); err != nil {
+		// Give the connection back to the pool instead of leaking it.
+		_ = tx.Rollback()
+		return nil, err
 	}
 
 	return transaction.Build(tx, txid, defaultRollbackPolicy), nil

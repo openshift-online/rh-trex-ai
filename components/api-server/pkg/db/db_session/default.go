@@ -82,7 +82,7 @@ func (f *Default) Init(config *config.DatabaseConfig) {
 			slog.Error("Failed to get underlying *sql.DB", "error", err)
 			os.Exit(1)
 		}
-		dbx.SetMaxOpenConns(config.MaxOpenConnections)
+		db.ConfigurePool(dbx, config)
 
 		f.config = config
 		f.g2 = g2

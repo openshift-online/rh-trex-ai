@@ -94,7 +94,7 @@ Specs (`specs/`) define desired state. Skills (`skills/`) define procedures. `sk
 
 **Server:** `--api-server-bindaddress` (default: `localhost:8000`), `--api-server-hostname`, `--enable-https`, `--https-cert-file`, `--https-key-file`
 
-**Database:** `--db-host-file`, `--db-name-file`, `--db-user-file`, `--db-password-file`, `--db-port-file` (all default to `secrets/db.*`), `--db-sslmode` (default: `disable`), `--db-max-open-connections` (default: 50), `--enable-db-debug`
+**Database:** `--db-host-file`, `--db-name-file`, `--db-user-file`, `--db-password-file`, `--db-port-file` (all default to `secrets/db.*`), `--db-sslmode` (default: `disable`), `--db-max-open-connections` (default: 50), `--db-max-idle-connections` (default: 10), `--db-conn-max-idle-time` (default: 5m), `--db-conn-max-lifetime` (default: 30m), `--enable-db-debug`
 
 **Auth:** `--enable-jwt` (default: true), `--enable-authz` (default: true), `--jwk-cert-url` (default: Red Hat SSO), `--jwk-cert-file`, `--acl-file`
 
