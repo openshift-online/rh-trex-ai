@@ -1,6 +1,7 @@
 package grpcutil
 
 import (
+	"log/slog"
 	"net/http"
 
 	"github.com/openshift-online/rh-trex-ai/components/api-server/pkg/api"
@@ -10,9 +11,15 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+// ServiceErrorToGRPC converts a ServiceError to a gRPC status error. A server
+// error (HTTP 5xx) is logged in full and sent with only its public reason, so
+// internal detail such as database error text never reaches the caller.
 func ServiceErrorToGRPC(svcErr *errors.ServiceError) error {
 	code := HTTPStatusToGRPCCode(svcErr.HttpCode)
-	return status.Error(code, svcErr.Reason)
+	if svcErr.HttpCode >= http.StatusInternalServerError {
+		slog.Error("gRPC request failed", "error", svcErr)
+	}
+	return status.Error(code, svcErr.PublicReason())
 }
 
 func HTTPStatusToGRPCCode(httpCode int) codes.Code {

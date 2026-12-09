@@ -144,13 +144,27 @@ func (e *ServiceError) IsForbidden() bool {
 	return e.Code == Forbidden("").Code
 }
 
+// PublicReason is the reason safe to send to a caller. For a server error
+// (HTTP 5xx) it is the fixed default text of the error code, because Reason
+// may hold internal detail such as database error text. Log Error() on the
+// server to keep the full reason.
+func (e *ServiceError) PublicReason() string {
+	if e.HttpCode < http.StatusInternalServerError {
+		return e.Reason
+	}
+	if exists, def := Find(e.Code); exists {
+		return def.Reason
+	}
+	return "Unspecified error"
+}
+
 func (e *ServiceError) AsOpenapiError(operationID string) openapi.Error {
 	return openapi.Error{
 		Kind:        openapi.PtrString("Error"),
 		Id:          openapi.PtrString(strconv.Itoa(int(e.Code))),
 		Href:        Href(e.Code),
 		Code:        CodeStr(e.Code),
-		Reason:      openapi.PtrString(e.Reason),
+		Reason:      openapi.PtrString(e.PublicReason()),
 		OperationId: openapi.PtrString(operationID),
 	}
 }
