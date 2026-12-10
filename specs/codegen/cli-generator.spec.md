@@ -48,6 +48,31 @@ Generated commands SHALL bind every parameter required by their operation's exac
 - THEN it SHALL require or otherwise resolve both `organization_id` and `agent_id`
 - AND it SHALL call the exact documented path
 
+### Requirement: Default List Column Ordering
+
+The generated `list` command's `--columns` default SHALL lead with the identity columns a person reads first: `name` first and `id` second, each included only when the resource's schema exposes that property, whether directly or through an `allOf` base. The remaining data columns SHALL follow in alphabetical order until four are selected, and `created_at` SHALL close the row. A pinned identity column and `created_at` SHALL NOT also be selected into the alphabetical window, so no column is duplicated and no selectable column is displaced by the leading identity columns.
+
+#### Scenario: Named resource leads with name
+- GIVEN a resource whose schema exposes `name` and `id` and more than four other properties
+- WHEN the CLI is generated
+- THEN the `list` command's default columns SHALL start `name, id`
+- AND the alphabetical window SHALL still contribute four further columns and `created_at` SHALL close the row
+
+#### Scenario: A name that sorts late is not lost
+- GIVEN a resource whose `name` property sorts after at least four other properties
+- WHEN the default columns are derived
+- THEN `name` SHALL still lead the row instead of falling outside the alphabetical window
+
+#### Scenario: Resource without a name
+- GIVEN a resource whose schema does not expose `name`
+- WHEN the default columns are derived
+- THEN the row SHALL start with `id` and the remaining columns SHALL be unchanged
+
+#### Scenario: Identity inherited from an allOf base
+- GIVEN a resource whose `id` is exposed only by a named `allOf` base such as ObjectReference
+- WHEN the default columns are derived
+- THEN `id` SHALL be recognized as present and, when a `name` also exists, follow it
+
 ### Requirement: Generated CLI Acceptance Tests
 
 The CLI generator SHALL have black-box acceptance tests that generate a standalone CLI into a temporary directory, build it, inspect its command surface, and execute representative commands against an in-process mock HTTP server. The tests SHALL verify operation-derived command presence, absence of unsupported commands, flags and required inputs, exact methods and paths, query and body serialization, and authentication behavior. Covered legacy cases SHALL use the same assertions before and after migration to the canonical IR.
@@ -246,4 +271,5 @@ saved credentials and suggest `--issuer-url` or `--token-file` for older servers
 | Separate `go.mod` | CLI is a client, not part of the server; independent versioning |
 | OpenAPI as source of truth | Ensures CLI matches API exactly; single spec drives both |
 | Commands project operations, not schemas | Avoids commands for helper models and unsupported CRUD assumptions |
+| Identity columns lead the default list columns | A name identifies a resource to a person better than an opaque id; the alphabetical window alone buried `name` mid-row or dropped it entirely when four other properties sorted first, matching the TUI generator's leftmost-name rule |
 | Test the generated binary boundary | Command registration, flags, configuration, authentication, and HTTP behavior can regress even when generator internals compile |

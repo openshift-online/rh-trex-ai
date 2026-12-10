@@ -24,7 +24,7 @@ func TestRepositoryCharacterization(t *testing.T) {
 	}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("repository projection = %#v, want %#v", got, want)
 	}
-	if resources[0].DefaultColumns != "id, species, created_at" || resources[1].DefaultColumns != "id, discovery_location, estimated_age, excavator_name, fossil_type, created_at" {
+	if resources[0].DefaultColumns != "id, species, created_at" || resources[1].DefaultColumns != "id, discovery_location, estimated_age, excavator_name, fossil_type, created_at" || resources[2].DefaultColumns != "name, id, field, created_at" {
 		t.Fatalf("legacy columns changed: %#v", resources)
 	}
 }
@@ -39,6 +39,42 @@ func TestSharedFixtureConformance(t *testing.T) {
 	}
 	if !containsCLIField(resources[0].WritableFields, "name") || containsCLIField(resources[0].WritableFields, "id") {
 		t.Fatalf("schema-derived writable fields are wrong: %#v", resources[0].WritableFields)
+	}
+	if resources[0].DefaultColumns != "name, id, child, count, labels, score, created_at" {
+		t.Fatalf("shared fixture columns = %q, want %q", resources[0].DefaultColumns, "name, id, child, count, labels, score, created_at")
+	}
+}
+
+func TestDefaultColumnOrdering(t *testing.T) {
+	ordered, err := parseResources(filepath.Join("testdata", "columns.yaml"), "")
+	if err != nil || len(ordered) != 3 {
+		t.Fatalf("column fixture: %v %#v", err, ordered)
+	}
+	columns := map[string]string{}
+	for _, resource := range ordered {
+		columns[resource.Name] = resource.DefaultColumns
+	}
+	// A name that sorts after four other properties still leads, the window
+	// keeps its four picks, the overflow (omega) drops, and an own created_at
+	// does not duplicate the closing column.
+	if got, want := columns["Thing"], "name, id, alpha, beta, delta, gamma, created_at"; got != want {
+		t.Fatalf("Thing columns = %q, want %q", got, want)
+	}
+	// Without a name the row starts with id and the window is unchanged.
+	if got, want := columns["Gadget"], "id, alpha, beta, created_at"; got != want {
+		t.Fatalf("Gadget columns = %q, want %q", got, want)
+	}
+	// An id inherited from a named allOf base is still pinned.
+	if got, want := columns["Widget"], "name, id, created_at"; got != want {
+		t.Fatalf("Widget columns = %q, want %q", got, want)
+	}
+
+	minimal, err := parseResources(filepath.Join("testdata", "read-only.yaml"), "")
+	if err != nil || len(minimal) != 1 {
+		t.Fatalf("read-only fixture: %v %#v", err, minimal)
+	}
+	if got, want := minimal[0].DefaultColumns, "name, id, created_at"; got != want {
+		t.Fatalf("Thing columns = %q, want %q", got, want)
 	}
 }
 

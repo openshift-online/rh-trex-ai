@@ -1,0 +1,53 @@
+openapi: 3.0.3
+info: {title: column ordering, version: 1.0.0}
+paths:
+  /things:
+    get:
+      operationId: listThings
+      responses:
+        "200": {description: things, content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {$ref: "#/components/schemas/Thing"}}}}}}}
+  /gadgets:
+    get:
+      operationId: listGadgets
+      responses:
+        "200": {description: gadgets, content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {$ref: "#/components/schemas/Gadget"}}}}}}}
+  /widgets:
+    get:
+      operationId: listWidgets
+      responses:
+        "200": {description: widgets, content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {$ref: "#/components/schemas/Widget"}}}}}}}
+components:
+  schemas:
+    # Thing declares every column shape at once: an id and a name that sorts
+    # after four other properties, a window overflow (omega), and an own
+    # created_at that must not duplicate the closing column.
+    Thing:
+      type: object
+      properties:
+        alpha: {type: string}
+        beta: {type: string}
+        created_at: {type: string}
+        delta: {type: string}
+        gamma: {type: string}
+        id: {type: string, readOnly: true}
+        name: {type: string}
+        omega: {type: string}
+    # Gadget has no name: the row keeps the previous shape, id first.
+    Gadget:
+      type: object
+      properties:
+        alpha: {type: string}
+        beta: {type: string}
+        id: {type: string, readOnly: true}
+    # Widget inherits id from a named allOf base, like ObjectReference in a
+    # real API: id must still be pinned after name.
+    Base:
+      type: object
+      properties:
+        id: {type: string, readOnly: true}
+    Widget:
+      allOf:
+        - $ref: "#/components/schemas/Base"
+        - type: object
+          properties:
+            name: {type: string}
