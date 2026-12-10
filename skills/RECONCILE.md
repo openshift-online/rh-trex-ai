@@ -226,3 +226,17 @@ above is not recomputed by this scoped pass.
 
 No gaps remain open. Storage beyond JSON lines (transactional, tamper-evident)
 is out of scope by design; see the spec's design decisions.
+
+## Scoped reconciliation: default list column ordering (2026-12-10)
+
+Scope: CG-002 Default List Column Ordering.
+The historical repository-wide coverage table above is not recomputed by this
+scoped pass.
+
+| Spec | Requirement | Status | Evidence |
+|------|-------------|--------|----------|
+| CG-002 | Default List Column Ordering | closed | `scripts/cli-generator` `buildDefaultColumns` pins `name` then `id` ahead of the alphabetical window when the flattened schema (named `allOf` bases included) exposes them, keeps four alphabetical picks, closes with `created_at`, and no longer duplicates pinned columns. `TestRepositoryCharacterization` covers the entities (Scientist `name, id, field, created_at`; Dinosaur and Fossil unchanged), `TestSharedFixtureConformance` covers the conformance fixture, and `TestDefaultColumnOrdering` covers a late-sorted name, window overflow, a resource without a name, and an allOf-inherited id. |
+
+The requirement and its scenarios were added and implemented in the same
+change, matching the TUI generator's leftmost-name rule; nameless resources
+keep their previous column shape.

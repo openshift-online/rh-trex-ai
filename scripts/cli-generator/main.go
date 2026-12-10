@@ -298,6 +298,15 @@ func extractWritableFields(document *ir.Document, schema *ir.Schema) []cliField 
 	return fields
 }
 
+// defaultIdentityColumns are the leading columns of every generated list
+// default, in the order a person reads them (cli-generator.spec.md,
+// "Default List Column Ordering").
+var defaultIdentityColumns = []string{"name", "id"}
+
+// defaultColumnWindow is how many alphabetically-selected data columns follow
+// the pinned identity columns.
+const defaultColumnWindow = 4
+
 func buildDefaultColumns(document *ir.Document, schema *ir.Schema) string {
 	var fieldNames []string
 	for name := range cliTargetProperties(document, schema) {
@@ -305,18 +314,59 @@ func buildDefaultColumns(document *ir.Document, schema *ir.Schema) string {
 	}
 	sort.Strings(fieldNames)
 
-	cols := []string{"id"}
+	cols := pinnedIdentityColumns(document, schema)
+	pinned := len(cols)
 	for _, f := range fieldNames {
-		if f == "id" || f == "kind" || f == "href" {
+		if f == "id" || f == "name" || f == "kind" || f == "href" || f == "created_at" {
 			continue
 		}
 		cols = append(cols, f)
-		if len(cols) >= 5 {
+		if len(cols)-pinned >= defaultColumnWindow {
 			break
 		}
 	}
 	cols = append(cols, "created_at")
 	return strings.Join(cols, ", ")
+}
+
+// pinnedIdentityColumns returns the identity columns the schema exposes, in
+// display order: name first, id second. Presence is checked against the
+// flattened schema, because resources inherit id from named allOf bases such
+// as ObjectReference that the column window intentionally skips.
+func pinnedIdentityColumns(document *ir.Document, schema *ir.Schema) []string {
+	flat := flattenedProperties(document, schema, map[string]bool{})
+	cols := make([]string, 0, len(defaultIdentityColumns))
+	for _, candidate := range defaultIdentityColumns {
+		if _, ok := flat[candidate]; ok {
+			cols = append(cols, candidate)
+		}
+	}
+	return cols
+}
+
+// flattenedProperties unions a schema's own properties with those of every
+// allOf part, named bases included. visited guards against reference cycles
+// by schema name; anonymous parts cannot participate in one.
+func flattenedProperties(document *ir.Document, schema *ir.Schema, visited map[string]bool) map[string]*ir.Property {
+	result := make(map[string]*ir.Property)
+	if schema == nil {
+		return result
+	}
+	if schema.Name != "" {
+		if visited[schema.Name] {
+			return result
+		}
+		visited[schema.Name] = true
+	}
+	for name, property := range schema.Properties {
+		result[name] = property
+	}
+	for _, reference := range schema.AllOf {
+		for name, property := range flattenedProperties(document, document.Schema(reference.Ref), visited) {
+			result[name] = property
+		}
+	}
+	return result
 }
 
 func cliTargetProperties(document *ir.Document, schema *ir.Schema) map[string]*ir.Property {
