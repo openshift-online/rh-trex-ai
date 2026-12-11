@@ -37,44 +37,37 @@ func NewProdFactory(config *config.DatabaseConfig) *Default {
 	return conn
 }
 
+// openGorm opens the connection once, with the configured sslmode. It never
+// retries with TLS off.
+func openGorm(config *config.DatabaseConfig) (*gorm.DB, error) {
+	return gorm.Open(postgres.New(postgres.Config{
+		DSN:                  config.ConnectionString(config.SSLMode != disable),
+		PreferSimpleProtocol: true,
+	}), &gorm.Config{
+		PrepareStmt:          false,
+		FullSaveAssociations: false,
+		// Send SQL logs through slog with the statement context, without
+		// color codes. New() silences sessions unless DB debug is on.
+		Logger: trexlogger.NewGormLogger(),
+	})
+}
+
 // Init will initialize a singleton connection as needed and return the same instance.
 // Go includes database connection pooling in the platform. Gorm uses the same and provides a method to
 // clone a connection via New(), which is safe for use by concurrent Goroutines.
 func (f *Default) Init(config *config.DatabaseConfig) {
 	// Only the first time
 	once.Do(func() {
-		var (
-			g2  *gorm.DB
-			err error
-		)
-
-		dsn := config.ConnectionString(config.SSLMode != disable)
-
-		conf := &gorm.Config{
-			PrepareStmt:          false,
-			FullSaveAssociations: false,
-			// Send SQL logs through slog with the statement context, without
-			// color codes. New() silences sessions unless DB debug is on.
-			Logger: trexlogger.NewGormLogger(),
-		}
-		g2, err = gorm.Open(postgres.New(postgres.Config{
-			DSN:                  dsn,
-			PreferSimpleProtocol: true,
-		}), conf)
+		g2, err := openGorm(config)
 		if err != nil {
-			dsn = config.ConnectionString(false)
-			g2, err = gorm.Open(postgres.New(postgres.Config{
-				DSN:                  dsn,
-				PreferSimpleProtocol: true,
-			}), conf)
-			if err != nil {
-				slog.Error("GORM failed to connect to the database",
-					"dialect", config.Dialect,
-					"database", config.Name,
-					"connection_string", config.LogSafeConnectionString(config.SSLMode != disable),
-					"error", err)
-				os.Exit(1)
-			}
+			// No plaintext retry: a bad or missing CA must not downgrade the
+			// connection to sslmode=disable (specs/data/connection-pool.spec.md).
+			slog.Error("GORM failed to connect to the database",
+				"dialect", config.Dialect,
+				"database", config.Name,
+				"connection_string", config.LogSafeConnectionString(config.SSLMode != disable),
+				"error", err)
+			os.Exit(1)
 		}
 
 		dbx, err := g2.DB()

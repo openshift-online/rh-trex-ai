@@ -49,6 +49,16 @@ The production, test and testcontainer session factories SHALL apply all four se
 - GIVEN `MaxIdleConnections` is larger than `MaxOpenConnections`
 - THEN the pool SHALL keep at most `MaxOpenConnections` idle connections
 
+### Requirement: TLS Failures Do Not Downgrade the Connection
+
+When `--db-sslmode` is not `disable`, a failure to open the database connection SHALL be fatal. The session factory SHALL NOT retry with `sslmode=disable`.
+
+#### Scenario: Root certificate cannot be read
+- GIVEN `--db-sslmode=verify-full` and a `--db-rootcert` path that does not exist
+- WHEN the server starts
+- THEN it SHALL log the connection error and exit
+- AND it SHALL NOT open a plaintext connection to the database
+
 ### Requirement: Request Transactions Honour Cancellation
 
 `newTransaction` SHALL begin the request transaction with the request context (`BeginTx(ctx, nil)`).
