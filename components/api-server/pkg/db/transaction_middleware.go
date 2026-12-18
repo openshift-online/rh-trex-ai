@@ -232,13 +232,31 @@ func (c *commitFirstWriter) sendBuffered() {
 	if c.status != 0 {
 		c.w.WriteHeader(c.status)
 	}
-	if len(c.buf) > 0 {
+	// Drop a body the status or method cannot carry (204, 304, 1xx, HEAD),
+	// as net/http does. Writing it would only fail with ErrBodyNotAllowed,
+	// which the handler used to receive and ignore.
+	if len(c.buf) > 0 && bodyAllowed(c.status, c.req.Method) {
 		if _, err := c.w.Write(c.buf); err != nil {
 			slog.ErrorContext(c.req.Context(), "Could not write response after commit", "error", err)
 		}
 	}
 	putBuffer(c.buf)
 	c.buf = nil
+}
+
+// bodyAllowed reports whether a response with this status to a request with
+// this method may carry a body. A zero status means 200.
+func bodyAllowed(status int, method string) bool {
+	if method == http.MethodHead {
+		return false
+	}
+	switch {
+	case status == 0:
+		return true
+	case status >= 100 && status <= 199, status == http.StatusNoContent, status == http.StatusNotModified:
+		return false
+	}
+	return true
 }
 
 func writeInternalError(ctx context.Context, w http.ResponseWriter) {

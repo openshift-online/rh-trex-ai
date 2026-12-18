@@ -1,8 +1,11 @@
 package integration
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -165,4 +168,36 @@ func TestCommitFailureIsReportedToGRPCClient(t *testing.T) {
 	Expect(err).NotTo(HaveOccurred())
 	Expect(resp).To(Equal("created"))
 	Expect(probeCount(sf)).To(Equal(int64(1)))
+}
+
+// A 204 handler that also writes a body (as several delete handlers do) must
+// commit and send a clean 204 without logging an error: net/http would drop
+// that body anyway.
+func TestNoContentWithBodyIsDroppedQuietly(t *testing.T) {
+	h, _ := test.RegisterIntegration(t)
+	sf := h.Env().Database.SessionFactory
+	createCommitProbeTable(t, sf)
+
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelError})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	srv := httptest.NewServer(db.TransactionMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		Expect(insertOne(r.Context(), sf, "deleted")).To(Succeed())
+		w.WriteHeader(http.StatusNoContent)
+		_, _ = w.Write([]byte(`{"ignored":true}`))
+	}), sf))
+	defer srv.Close()
+
+	req, _ := http.NewRequest(http.MethodDelete, srv.URL, nil)
+	resp, err := http.DefaultClient.Do(req)
+	Expect(err).NotTo(HaveOccurred())
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+
+	Expect(resp.StatusCode).To(Equal(http.StatusNoContent))
+	Expect(body).To(BeEmpty())
+	Expect(probeCount(sf)).To(Equal(int64(1)), "the change must commit")
+	Expect(logs.String()).NotTo(ContainSubstring("Could not write response after commit"))
 }
