@@ -116,6 +116,12 @@ context has none.
 - WHEN it writes past that size
 - THEN the transaction SHALL be resolved before the first byte is sent
 
+#### Scenario: Body on a status that allows none
+- GIVEN a handler that commits a delete, responds `204`, and also writes a body
+- WHEN the request completes
+- THEN the client SHALL receive `204` with no body, as `net/http` would send
+- AND the middleware SHALL NOT log an error for the dropped body (likewise for `304`, `1xx`, and `HEAD`)
+
 #### Scenario: Error response is unchanged
 - GIVEN a handler that writes rows and responds `409` with a body
 - WHEN the request completes
