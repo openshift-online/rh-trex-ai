@@ -24,6 +24,18 @@ The controller server SHALL use PostgreSQL's `pg_notify` channel to receive real
 - THEN the `KindControllerManager.Handle(id)` SHALL be invoked with the event ID
 - AND the `EventBroker.Publish(id)` SHALL be invoked for gRPC stream fan-out
 
+#### Scenario: The listener does not hold up the background controllers
+- GIVEN a `ControllersServer` with a sync controller and a retention controller
+- WHEN `Start()` is called
+- THEN the listener SHALL run in its own goroutine
+- AND the sync controller and the retention controller SHALL be started while the listener is running
+
+#### Scenario: Shutdown
+- GIVEN a running `ControllersServer`
+- WHEN `Stop()` is called
+- THEN the listener SHALL be cancelled before the background controllers and the broker are stopped
+- AND `Stop()` SHALL wait for the listener for at most 10 seconds
+
 ### Requirement: Advisory Lock Concurrency
 
 The controller framework SHALL use PostgreSQL advisory locks for fail-fast, non-blocking event processing.
