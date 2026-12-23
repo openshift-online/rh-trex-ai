@@ -740,7 +740,7 @@ func runServe(getSpecData func() ([]byte, error)) {
 
 This replaces the existing `select {}` with proper signal handling. All servers (REST, gRPC, metrics, health check) get `Stop()` called concurrently with a 30-second timeout. Database connections are closed after all servers stop.
 
-Note: `ControllersServer` currently has no `Stop()` method — a `Stop()` implementation should be added that cancels the listener context and drains in-flight event handlers.
+Note: `ControllersServer.Start()` returns once the events listener and the background controllers are running. `ControllersServer.Stop()` cancels the listener context, waits for the in-flight event handler (up to 10 seconds), and then stops the background controllers and the broker.
 
 ---
 
